@@ -346,19 +346,25 @@ fn main() -> ExitCode {
                         .filter(|found| found.1.contains_key("workspace"))
                         .map(|found| (path, found))
                 });
+                // sync adopts a lint-less member into its workspace's table.
+                let adopt = verb == "sync" && lints.is_none() && root.is_some();
                 // clippy walks up from the package dir: the package's own clippy.toml, else the
-                // workspace root's.
+                // workspace root's; none anywhere is created at the root for a member on the
+                // root's lints, else beside the package.
                 let cpath = manifest
                     .parent()
                     .into_iter()
                     .chain(root.iter().filter_map(|found| found.0.parent()))
                     .map(|dir| dir.join("clippy.toml"))
                     .find(|path| path.exists())
-                    .unwrap_or_else(|| manifest.with_file_name("clippy.toml"));
+                    .unwrap_or_else(|| {
+                        root.as_ref()
+                            .filter(|_| inherits || adopt)
+                            .map_or(manifest, |found| &found.0)
+                            .with_file_name("clippy.toml")
+                    });
                 let ctext = fs::read_to_string(&cpath).unwrap_or_default();
                 let cown = ctext.parse::<toml::Table>().unwrap_or_default();
-                // sync adopts a lint-less member into its workspace's table.
-                let adopt = verb == "sync" && lints.is_none() && root.is_some();
                 let (path, text, prefix, own) = if inherits || adopt {
                     root.map_or_else(Default::default, |(path, (root_text, found))| {
                         (
