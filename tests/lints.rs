@@ -349,6 +349,40 @@ mod tests {
         )
     }
 
+    /// `report` flags a reasoned opt-out at the crate's own level and an unreasoned one at canon's.
+    #[test]
+    fn report_opt_outs() -> Outcome {
+        let home = home("report-opt-outs")?;
+        let table = "[package]\n[lints.rust]\n# why\nunsafe_code = \"deny\"\n# why\nunused_results = \"allow\"\n";
+        krate(&home, "a/Cargo.toml", table)?;
+        krate(
+            &home,
+            "b/Cargo.toml",
+            "[package]\n[lints.rust]\nunsafe_code = \"deny\"\n",
+        )?;
+        put(
+            &home,
+            "bin/mise",
+            &format!("#!/bin/sh\necho \"$@\" >> {}/args\n", home.display()),
+            0o755,
+        )?;
+        drop(lints(&home, &["report", "a", "b"], &[])?);
+        let args = fs::read_to_string(home.join("args"))?;
+        let [first, second] = args.lines().collect::<Vec<_>>()[..] else {
+            return Err("want one run per crate".into());
+        };
+        same(
+            &(first.contains(" -D unsafe_code ") && first.contains(" -A unused_results "))
+                .to_string(),
+            "true",
+        )?;
+        same(
+            &(second.contains(" -F unsafe_code ") && second.contains(" -W unused_results "))
+                .to_string(),
+            "true",
+        )
+    }
+
     /// `sync` writes the canonical table into every crate under the dirs, keeping reasoned
     /// opt-outs and printing the unreasoned ones it drops; a second run writes nothing, `check`
     /// after it lists only opt-outs, and an unwritable manifest exits 2.
