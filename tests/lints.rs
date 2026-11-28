@@ -286,16 +286,18 @@ mod tests {
                 0o644,
             )?;
         }
-        let message = |code: &str, at: &str| {
+        // `@` becomes the run's own dir in the stub; anything else is a path dep's manifest
+        let message = |code: &str, at: &str, dir: &str| {
             format!(
-                r#"{{"reason":"compiler-message","message":{{"code":{{"code":"{code}"}},"rendered":"{at}"}}}}"#
+                r#"{{"reason":"compiler-message","manifest_path":"{dir}/Cargo.toml","message":{{"code":{{"code":"{code}"}},"rendered":"{at}"}}}}"#
             )
         };
         let canned = [
-            message("clippy::x", "1"),
-            message("clippy::x", "1"),
-            message("clippy::x", "2"),
-            message("clippy::y", "1"),
+            message("clippy::x", "1", "@"),
+            message("clippy::x", "1", "@"),
+            message("clippy::x", "2", "@"),
+            message("clippy::y", "1", "@"),
+            message("clippy::z", "1", "/elsewhere"),
         ];
         put(
             &home,
@@ -307,7 +309,7 @@ mod tests {
             &home,
             "bin/mise",
             &format!(
-                "#!/bin/sh\necho \"$@\" > {0}/args\ncase $PWD in\n  */fail/*) exit 101;;\n  */killed/*) kill -9 $$;;\n  */slow/*) sleep 5;;\n  */b/*) grep -v clippy::y {0}/canned;;\n  *) cat {0}/canned;;\nesac\n",
+                "#!/bin/sh\necho \"$@\" > {0}/args\nsed \"s,@,$PWD,\" {0}/canned > {0}/own\ncase $PWD in\n  */fail/*) exit 101;;\n  */killed/*) kill -9 $$;;\n  */slow/*) sleep 5;;\n  */b/*) grep -v clippy::y {0}/own;;\n  *) cat {0}/own;;\nesac\n",
                 home.display()
             ),
             0o755,
