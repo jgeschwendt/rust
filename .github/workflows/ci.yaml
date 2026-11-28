@@ -1,8 +1,9 @@
 name: ci
 
-# Private repo: Actions minutes are metered, so the gate runs locally (hk pre-push, the merge
-# queue); this moves to push/pull_request when the repo goes public.
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
