@@ -579,9 +579,18 @@ fn main() -> ExitCode {
                     manifest.parent().unwrap_or(manifest),
                     Duration::from_secs(timeout),
                 );
+                // cargo does not cap lints on path deps, so a sibling member's messages arrive too
+                let here = fs::canonicalize(manifest).ok();
                 for message in out
                     .lines()
                     .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                    .filter(|message| {
+                        message
+                            .get("manifest_path")
+                            .and_then(serde_json::Value::as_str)
+                            .and_then(|path| fs::canonicalize(path).ok())
+                            == here
+                    })
                 {
                     if let Some(code) = message
                         .pointer("/message/code/code")
