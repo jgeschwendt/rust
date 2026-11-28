@@ -14,6 +14,8 @@ use std::{env, fs, mem, thread};
 
 /// The canonical table, verbatim as a crate pastes it into its Cargo.toml.
 const CANON: &str = include_str!("../lints.toml");
+/// The canonical clippy.toml: the test-code exemptions every crate's own clippy.toml carries.
+const CLIPPY: &str = include_str!("../clippy.toml");
 /// Cargo's lint levels with their rustc flags, weakest first: the index is the strength.
 const LEVELS: [(&str, &str); 4] = [
     ("allow", "-A"),
@@ -121,6 +123,11 @@ fn flat(lints: Option<&toml::Value>) -> Lints {
             })
         })
         .collect()
+}
+
+/// The key a `key = value` line sets; a comment or blank line is its own key.
+fn key(line: &str) -> &str {
+    line.split('=').next().unwrap_or_default().trim()
 }
 
 /// A lint value's strength: its index in [`LEVELS`].
@@ -313,6 +320,8 @@ fn main() -> ExitCode {
     crates.retain(|pair| !walked || tracked.contains(&pair.1.as_str()));
     let untracked = seen.saturating_sub(crates.len());
     let (manifests, labels): (Vec<PathBuf>, Vec<String>) = crates.into_iter().unzip();
+    let wants: Vec<&str> = CLIPPY.lines().collect();
+    let want = CLIPPY.parse::<toml::Table>().unwrap_or_default();
     match verb.as_str() {
         "check" | "report" | "sync" if !stale.is_empty() => {
             eprintln!(
@@ -337,6 +346,17 @@ fn main() -> ExitCode {
                         .filter(|found| found.1.contains_key("workspace"))
                         .map(|found| (path, found))
                 });
+                // clippy walks up from the package dir: the package's own clippy.toml, else the
+                // workspace root's.
+                let cpath = manifest
+                    .parent()
+                    .into_iter()
+                    .chain(root.iter().filter_map(|found| found.0.parent()))
+                    .map(|dir| dir.join("clippy.toml"))
+                    .find(|path| path.exists())
+                    .unwrap_or_else(|| manifest.with_file_name("clippy.toml"));
+                let ctext = fs::read_to_string(&cpath).unwrap_or_default();
+                let cown = ctext.parse::<toml::Table>().unwrap_or_default();
                 // sync adopts a lint-less member into its workspace's table.
                 let adopt = verb == "sync" && lints.is_none() && root.is_some();
                 let (path, text, prefix, own) = if inherits || adopt {
@@ -369,10 +389,28 @@ fn main() -> ExitCode {
                     } else {
                         format!("missing {}: {}", missing.len(), shown.join(", "))
                     };
+                    let absent: Vec<&str> = want
+                        .keys()
+                        .filter(|name| !cown.contains_key(*name))
+                        .map(String::as_str)
+                        .collect();
+                    let wrong: Vec<&str> = want
+                        .iter()
+                        .filter(|&(name, value)| cown.get(name).is_some_and(|had| had != value))
+                        .map(|(name, _)| name.as_str())
+                        .collect();
                     let mut detail: Vec<String> = (own.is_empty() || !missing.is_empty())
                         .then_some(head)
                         .into_iter()
                         .chain(problems)
+                        .chain(
+                            [("missing", absent), ("wrong", wrong)]
+                                .into_iter()
+                                .filter(|pair| !pair.1.is_empty())
+                                .map(|(what, names)| {
+                                    format!("clippy.toml {what} {}", names.join(", "))
+                                }),
+                        )
                         .collect();
                     let drift = !detail.is_empty();
                     code = code.max(u8::from(drift));
@@ -408,9 +446,28 @@ fn main() -> ExitCode {
                         }
                         synced = splice(&synced, &header, &merged);
                     }
+                    // every other line survives; a canonical key is rewritten in place or appended.
+                    let have: Vec<&str> = ctext.lines().map(key).collect();
+                    let cnew: String = ctext
+                        .lines()
+                        .map(|line| {
+                            wants
+                                .iter()
+                                .find(|&&row| key(row) == key(line))
+                                .map_or(line, |&row| row)
+                        })
+                        .chain(
+                            wants
+                                .iter()
+                                .copied()
+                                .filter(|&row| !have.contains(&key(row))),
+                        )
+                        .flat_map(|line| [line, "\n"])
+                        .collect();
                     let written: Result<Vec<()>, _> = (synced != text)
                         .then(|| fs::write(&path, &synced))
                         .into_iter()
+                        .chain((cnew != ctext).then(|| fs::write(&cpath, &cnew)))
                         // after the root's write: a root package is its own member.
                         .chain(adopt.then(|| {
                             let member = fs::read_to_string(manifest)?;
