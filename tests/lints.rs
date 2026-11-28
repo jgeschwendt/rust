@@ -213,6 +213,25 @@ mod tests {
             &format!(
                 "0\n{table}| extra/main | clean |  |\n| none/main | clean |  |\n| part/main | clean |  |\n| ws/main/m | clean |  |\n"
             ),
+        )?;
+        // no clippy.toml anywhere: one at the root serves every member
+        let two = format!("{grove}/two");
+        krate(&home, &format!("{two}/main/Cargo.toml"), &root)?;
+        fs::remove_file(home.join(&two).join("main/clippy.toml"))?;
+        for (path, text) in [("a", member), ("b", "[package]\nname = \"b\"\n")] {
+            put(&home, &format!("{two}/main/{path}/Cargo.toml"), text, 0o644)?;
+        }
+        same(
+            &lints(&home, &["sync", &two], &[])?,
+            &format!("0\n{table}| two/main/a | synced |  |\n| two/main/b | synced |  |\n"),
+        )?;
+        same(
+            &fs::read_to_string(home.join(&two).join("main/clippy.toml"))?,
+            CLIPPY,
+        )?;
+        same(
+            &lints(&home, &["check", &two], &[])?,
+            &format!("0\n{table}| two/main/a | clean |  |\n| two/main/b | clean |  |\n"),
         )
     }
 
