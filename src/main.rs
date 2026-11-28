@@ -572,6 +572,22 @@ fn main() -> ExitCode {
                         .into_iter()
                         .flat_map(|(_, name, flag)| [flag.to_owned(), name.clone()]),
                 )
+                // an extra opt-out canon names only through a group (`what` is the bare name,
+                // a canon one carries " < level") goes last, so it wins over the group's flag
+                .chain(
+                    opt_outs
+                        .iter()
+                        .filter_map(|what| own.get(what).map(|level| (what, level)))
+                        .flat_map(|(what, level)| {
+                            [
+                                LEVELS
+                                    .get(rank(level))
+                                    .map_or("", |&(_, flag)| flag)
+                                    .to_owned(),
+                                what.clone(),
+                            ]
+                        }),
+                )
                 .collect();
                 let (outcome, out) = run(
                     "mise",
