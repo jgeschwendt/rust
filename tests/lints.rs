@@ -14,6 +14,8 @@ mod tests {
 
     /// The canonical table under test.
     const CANON: &str = include_str!("../lints.toml");
+    /// The canonical clippy.toml under test.
+    const CLIPPY: &str = include_str!("../clippy.toml");
     /// The crates a dirless walk acts on.
     const TRACKED: &str = include_str!("../tracked.toml");
     /// A test's fallible outcome.
@@ -33,6 +35,17 @@ mod tests {
         fs::create_dir_all(file.parent().ok_or("no parent")?)?;
         fs::write(&file, text)?;
         Ok(fs::set_permissions(file, fs::Permissions::from_mode(mode))?)
+    }
+
+    /// Writes the manifest `text` at `home/path` beside a canonical clippy.toml.
+    fn krate(home: &Path, path: &str, text: &str) -> Outcome {
+        put(home, path, text, 0o644)?;
+        put(
+            home,
+            &path.replace("Cargo.toml", "clippy.toml"),
+            CLIPPY,
+            0o644,
+        )
     }
 
     /// `lints args` with `$HOME` = `home` and `home/bin` first on `$PATH`: its exit code, a
@@ -100,7 +113,7 @@ mod tests {
             ),
             ("ws/main/member/Cargo.toml", inherit),
         ] {
-            put(&home, &format!("{grove}/{path}"), &text, 0o644)?;
+            krate(&home, &format!("{grove}/{path}"), &text)?;
         }
         same(
             &lints(&home, &["check", grove], &[])?,
@@ -130,6 +143,76 @@ mod tests {
         same(
             &lints(&home, &["check", &format!("{grove}/clean")], &[])?,
             "0\n| crate | status | detail |\n| --- | --- | --- |\n| clean/main | clean |  |\n",
+        )
+    }
+
+    /// `check` flags a missing, partial or wrong clippy.toml and accepts extra keys and a
+    /// workspace root's; `sync` writes the canonical keys, keeps every other line, and is
+    /// idempotent.
+    #[test]
+    fn clippy() -> Outcome {
+        let home = home("clippy")?;
+        let grove = ".grove/code/jgeschwendt";
+        let pkg = format!("[package]\nname = \"x\"\n\n{CANON}");
+        let root = format!(
+            "[workspace]\n\n{}",
+            CANON.replace("[lints.", "[workspace.lints.")
+        );
+        let member = "[package]\nname = \"m\"\n\n[lints]\nworkspace = true\n";
+        let all = "allow-expect-in-tests, allow-indexing-slicing-in-tests, allow-panic-in-tests, allow-unwrap-in-tests";
+        for (path, text) in [
+            ("none/main/Cargo.toml", pkg.as_str()),
+            ("part/main/Cargo.toml", &pkg),
+            ("extra/main/Cargo.toml", &pkg),
+            ("ws/main/Cargo.toml", &root),
+            ("ws/main/m/Cargo.toml", member),
+        ] {
+            put(&home, &format!("{grove}/{path}"), text, 0o644)?;
+        }
+        let part =
+            "msrv = \"1.0\"\nallow-panic-in-tests = false\n# kept\nallow-unwrap-in-tests = true";
+        for (path, text) in [
+            ("part", part),
+            ("extra", &format!("msrv = \"1.0\"\n{CLIPPY}")),
+            ("ws", CLIPPY),
+        ] {
+            put(
+                &home,
+                &format!("{grove}/{path}/main/clippy.toml"),
+                text,
+                0o644,
+            )?;
+        }
+        let table = "| crate | status | detail |\n| --- | --- | --- |\n";
+        let checked = format!(
+            "1\n{table}| extra/main | clean |  |\n| none/main | drift | clippy.toml missing {all} |\n| part/main | drift | clippy.toml missing allow-expect-in-tests, allow-indexing-slicing-in-tests; clippy.toml wrong allow-panic-in-tests |\n| ws/main/m | clean |  |\n"
+        );
+        same(&lints(&home, &["check", grove], &[])?, &checked)?;
+        same(
+            &lints(&home, &["sync", grove], &[])?,
+            &format!(
+                "0\n{table}| extra/main | unchanged |  |\n| none/main | synced |  |\n| part/main | synced |  |\n| ws/main/m | unchanged |  |\n"
+            ),
+        )?;
+        same(
+            &fs::read_to_string(home.join(grove).join("none/main/clippy.toml"))?,
+            CLIPPY,
+        )?;
+        same(
+            &fs::read_to_string(home.join(grove).join("part/main/clippy.toml"))?,
+            "msrv = \"1.0\"\nallow-panic-in-tests = true\n# kept\nallow-unwrap-in-tests = true\nallow-expect-in-tests = true\nallow-indexing-slicing-in-tests = true\n",
+        )?;
+        same(
+            &lints(&home, &["sync", grove], &[])?,
+            &format!(
+                "0\n{table}| extra/main | unchanged |  |\n| none/main | unchanged |  |\n| part/main | unchanged |  |\n| ws/main/m | unchanged |  |\n"
+            ),
+        )?;
+        same(
+            &lints(&home, &["check", grove], &[])?,
+            &format!(
+                "0\n{table}| extra/main | clean |  |\n| none/main | clean |  |\n| part/main | clean |  |\n| ws/main/m | clean |  |\n"
+            ),
         )
     }
 
@@ -279,7 +362,7 @@ mod tests {
             ("ws/main/a/Cargo.toml", member.clone()),
             ("ws/main/b/Cargo.toml", pkg.to_owned()),
         ] {
-            put(&home, &format!("{grove}/{path}"), &text, 0o644)?;
+            krate(&home, &format!("{grove}/{path}"), &text)?;
         }
         let table = "| crate | status | detail |\n| --- | --- | --- |\n";
         same(
@@ -353,11 +436,10 @@ mod tests {
             .collect();
         crates.sort_by_cached_key(|name| Path::new(name).join("Cargo.toml"));
         for name in crates.iter().chain(once(&"untracked-scratch/main")) {
-            put(
+            krate(
                 &home,
                 &format!(".grove/code/jgeschwendt/{name}/Cargo.toml"),
                 &format!("[package]\nname = \"x\"\n\n{CANON}"),
-                0o644,
             )?;
         }
         let rows: Vec<String> = crates
