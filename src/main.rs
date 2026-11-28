@@ -52,11 +52,55 @@ type Entry<'text> = (&'text str, Vec<&'text str>);
 /// A flattened `[lints]` table: `name → value`, tool lints prefixed `<tool>::`.
 type Lints = BTreeMap<String, toml::Value>;
 
+/// A manifest's effective lints: its workspace root's path, whether `sync` adopts it, whether
+/// it reads the root's table, the manifest holding the table, that text, its key prefix, the lints.
+type Effective = (
+    Option<PathBuf>,
+    bool,
+    bool,
+    PathBuf,
+    String,
+    &'static str,
+    Lints,
+);
+
+/// Resolves the table a manifest's lints live in; `sync` adopts a lint-less member into its
+/// workspace's.
+fn effective(manifest: &Path, sync: bool) -> Effective {
+    let (own_text, table) = read(manifest).unwrap_or_default();
+    let lints = table.get("lints");
+    let inherits = lints
+        .and_then(|value| value.get("workspace"))
+        .and_then(toml::Value::as_bool)
+        == Some(true);
+    let root = manifest.ancestors().skip(1).find_map(|dir| {
+        let path = dir.join("Cargo.toml");
+        read(&path)
+            .filter(|found| found.1.contains_key("workspace"))
+            .map(|found| (path, found))
+    });
+    let adopt = sync && lints.is_none() && root.is_some();
+    let root_path = root.as_ref().map(|found| found.0.clone());
+    let (path, text, prefix, own) = if inherits || adopt {
+        root.map_or_else(Default::default, |(path, (root_text, found))| {
+            (
+                path,
+                root_text,
+                "workspace.",
+                flat(
+                    found
+                        .get("workspace")
+                        .and_then(|workspace| workspace.get("lints")),
+                ),
+            )
+        })
+    } else {
+        (manifest.to_path_buf(), own_text, "", flat(lints))
+    };
+    (root_path, adopt, inherits || adopt, path, text, prefix, own)
+}
+
 /// Audits one manifest's effective lints against canon.
-#[expect(
-    clippy::single_call_fn,
-    reason = "lifted out of main, which clippy caps at 25 of cognitive complexity"
-)]
 fn audit<'lints>(
     canon: &'lints Lints,
     own: &'lints Lints,
@@ -334,53 +378,25 @@ fn main() -> ExitCode {
             let mut code = 0u8;
             println!("| crate | status | detail |\n| --- | --- | --- |");
             for (manifest, label) in manifests.iter().zip(&labels) {
-                let (own_text, table) = read(manifest).unwrap_or_default();
-                let lints = table.get("lints");
-                let inherits = lints
-                    .and_then(|value| value.get("workspace"))
-                    .and_then(toml::Value::as_bool)
-                    == Some(true);
-                let root = manifest.ancestors().skip(1).find_map(|dir| {
-                    let path = dir.join("Cargo.toml");
-                    read(&path)
-                        .filter(|found| found.1.contains_key("workspace"))
-                        .map(|found| (path, found))
-                });
-                // sync adopts a lint-less member into its workspace's table.
-                let adopt = verb == "sync" && lints.is_none() && root.is_some();
+                let (root, adopt, on_root, path, text, prefix, own) =
+                    effective(manifest, verb == "sync");
                 // clippy walks up from the package dir: the package's own clippy.toml, else the
                 // workspace root's; none anywhere is created at the root for a member on the
                 // root's lints, else beside the package.
                 let cpath = manifest
                     .parent()
                     .into_iter()
-                    .chain(root.iter().filter_map(|found| found.0.parent()))
+                    .chain(root.iter().filter_map(|found| found.parent()))
                     .map(|dir| dir.join("clippy.toml"))
-                    .find(|path| path.exists())
+                    .find(|file| file.exists())
                     .unwrap_or_else(|| {
                         root.as_ref()
-                            .filter(|_| inherits || adopt)
-                            .map_or(manifest, |found| &found.0)
+                            .filter(|_| on_root)
+                            .map_or(manifest, |found| found)
                             .with_file_name("clippy.toml")
                     });
                 let ctext = fs::read_to_string(&cpath).unwrap_or_default();
                 let cown = ctext.parse::<toml::Table>().unwrap_or_default();
-                let (path, text, prefix, own) = if inherits || adopt {
-                    root.map_or_else(Default::default, |(path, (root_text, found))| {
-                        (
-                            path,
-                            root_text,
-                            "workspace.",
-                            flat(
-                                found
-                                    .get("workspace")
-                                    .and_then(|workspace| workspace.get("lints")),
-                            ),
-                        )
-                    })
-                } else {
-                    (manifest.clone(), own_text, "", flat(lints))
-                };
                 let (missing, problems, opt_outs, kept, dropped) =
                     audit(&canon, &own, &text, prefix);
                 let (status, detail) = if verb == "check" {
@@ -508,44 +524,55 @@ fn main() -> ExitCode {
                 .ok()
                 .and_then(|secs| secs.parse().ok())
                 .unwrap_or(900);
-            let mut flags: Vec<(i64, &String, &str)> = canon
-                .iter()
-                .map(|(name, value)| {
-                    let priority = value
-                        .get("priority")
-                        .and_then(toml::Value::as_integer)
-                        .unwrap_or_default();
-                    (
-                        priority,
-                        name,
-                        LEVELS.get(rank(value)).map_or("", |&(_, flag)| flag),
-                    )
-                })
-                .collect();
-            flags.sort_unstable();
-            let command: Vec<String> = [
-                "x",
-                "-C",
-                ".",
-                "--",
-                "cargo",
-                "clippy",
-                "--all-targets",
-                "--no-deps",
-                "--message-format=json",
-                "--",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .chain(
-                flags
-                    .into_iter()
-                    .flat_map(|(_, name, flag)| [flag.to_owned(), name.clone()]),
-            )
-            .collect();
             let mut hits = Vec::new();
             let mut runs = Vec::new();
             for (index, manifest) in manifests.iter().enumerate() {
+                let (_, _, _, _, text, prefix, own) = effective(manifest, false);
+                let (_, _, opt_outs, _, _) = audit(&canon, &own, &text, prefix);
+                // a reasoned opt-out keeps the crate's own level, so deny + #![expect] can reach zero
+                let mut flags: Vec<(i64, &String, &str)> = canon
+                    .iter()
+                    .map(|(name, value)| {
+                        let priority = value
+                            .get("priority")
+                            .and_then(toml::Value::as_integer)
+                            .unwrap_or_default();
+                        let level = own
+                            .get(name)
+                            .filter(|_| {
+                                opt_outs
+                                    .iter()
+                                    .any(|what| what.split_whitespace().next() == Some(name))
+                            })
+                            .unwrap_or(value);
+                        (
+                            priority,
+                            name,
+                            LEVELS.get(rank(level)).map_or("", |&(_, flag)| flag),
+                        )
+                    })
+                    .collect();
+                flags.sort_unstable();
+                let command: Vec<String> = [
+                    "x",
+                    "-C",
+                    ".",
+                    "--",
+                    "cargo",
+                    "clippy",
+                    "--all-targets",
+                    "--no-deps",
+                    "--message-format=json",
+                    "--",
+                ]
+                .into_iter()
+                .map(str::to_owned)
+                .chain(
+                    flags
+                        .into_iter()
+                        .flat_map(|(_, name, flag)| [flag.to_owned(), name.clone()]),
+                )
+                .collect();
                 let (outcome, out) = run(
                     "mise",
                     &command,
