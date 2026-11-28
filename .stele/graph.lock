@@ -14,7 +14,19 @@
           "text": "lints.toml is compiled into the binary, and Cargo.toml carries it verbatim",
           "verified": {
             "digest": "5a6c29182e4278d392e6962ed32e6aed6c599e436c9db79cc36a4184e1227a61",
-            "sha": "19c6a71beb093cdbb250c9b692a16ed5e8e465dd"
+            "sha": "9b4402a21b6324b32c843e4ad9c569738038783c"
+          }
+        },
+        {
+          "anchor": "src/main.rs#CLIPPY",
+          "enforced_by": null,
+          "id": "clippy",
+          "kind": "invariant",
+          "resolved": "src/main.rs:18",
+          "text": "clippy.toml is compiled into the binary; check and sync hold every crate's clippy.toml to its keys",
+          "verified": {
+            "digest": "c742068e22359ea33f1dcb24c12b09437e7ad01d8a19b920fa74d675fd6e04b9",
+            "sha": "9b4402a21b6324b32c843e4ad9c569738038783c"
           }
         },
         {
@@ -22,11 +34,11 @@
           "enforced_by": null,
           "id": "dogfood",
           "kind": "invariant",
-          "resolved": "tests/lints.rs:138",
+          "resolved": "tests/lints.rs:221",
           "text": "tests/lints.rs dogfood asserts Cargo.toml carries lints.toml verbatim",
           "verified": {
             "digest": "da41bc4282022f276dc7430dcf4c9ade4b9ac54eeda47a13c311545f0fc05436",
-            "sha": "19c6a71beb093cdbb250c9b692a16ed5e8e465dd"
+            "sha": "9b4402a21b6324b32c843e4ad9c569738038783c"
           }
         },
         {
@@ -34,11 +46,11 @@
           "enforced_by": null,
           "id": "skip",
           "kind": "invariant",
-          "resolved": "src/main.rs:25",
+          "resolved": "src/main.rs:27",
           "text": "the dirless walk skips .archive, .git, _build, deps, node_modules and target",
           "verified": {
             "digest": "97916c2d54272ba7faad0f7ec5e2e26a149e0b87e44630f5d8a67fbeb0c85de7",
-            "sha": "19c6a71beb093cdbb250c9b692a16ed5e8e465dd"
+            "sha": "9b4402a21b6324b32c843e4ad9c569738038783c"
           }
         },
         {
@@ -46,11 +58,11 @@
           "enforced_by": null,
           "id": "tracked",
           "kind": "invariant",
-          "resolved": "src/main.rs:35",
+          "resolved": "src/main.rs:37",
           "text": "tracked.toml is compiled in; a dirless walk acts only on the crates it lists",
           "verified": {
             "digest": "b68436d8c29a72aa78ee39422a22f3d8401f50db8c7658f92c0618ad7ea0ef3b",
-            "sha": "19c6a71beb093cdbb250c9b692a16ed5e8e465dd"
+            "sha": "9b4402a21b6324b32c843e4ad9c569738038783c"
           }
         }
       ],
