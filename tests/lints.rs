@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn check() -> Outcome {
         let home = home("check")?;
-        let grove = ".grove/code/jgeschwendt";
+        let grove = ".grove/code";
         let pkg = "[package]\nname = \"x\"\n\n";
         let inherit = format!("{pkg}[lints]\nworkspace = true\n");
         let tuned = CANON
@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn clippy() -> Outcome {
         let home = home("clippy")?;
-        let grove = ".grove/code/jgeschwendt";
+        let grove = ".grove/code";
         let pkg = format!("[package]\nname = \"x\"\n\n{CANON}");
         let root = format!(
             "[workspace]\n\n{}",
@@ -281,7 +281,7 @@ mod tests {
         for name in ["a", "b", "fail", "killed", "slow"] {
             put(
                 &home,
-                &format!(".grove/code/jgeschwendt/{name}/main/Cargo.toml"),
+                &format!(".grove/code/{name}/main/Cargo.toml"),
                 "[package]\n",
                 0o644,
             )?;
@@ -317,7 +317,7 @@ mod tests {
         same(
             &lints(
                 &home,
-                &["report", ".grove/code/jgeschwendt"],
+                &["report", ".grove/code"],
                 &[("LINTS_TIMEOUT_SECS", "1")],
             )?,
             "0
@@ -342,7 +342,7 @@ mod tests {
         )?;
         let out = lints(
             &home,
-            &["report", ".grove/code/jgeschwendt/a"],
+            &["report", ".grove/code/a"],
             &[("PATH", "/nonexistent")],
         )?;
         same(
@@ -395,7 +395,7 @@ mod tests {
     #[test]
     fn sync() -> Outcome {
         let home = home("sync")?;
-        let grove = ".grove/code/jgeschwendt";
+        let grove = ".grove/code";
         let pkg = "[package]\nname = \"x\"\n\n";
         let head = "[workspace]\nmembers = [\"a\", \"b\"]\n\n";
         let tail = "\n# kept\n[profile.release]\nstrip = true\n";
@@ -480,8 +480,9 @@ mod tests {
         )
     }
 
-    /// With no dirs, `check` acts on the walked crates tracked.toml lists and counts the rest;
-    /// a listed crate the walk misses exits 2 from `check`, `report` and `sync`.
+    /// With no dirs, `check` walks every owner's `*/main`, acts on the walked crates tracked.toml
+    /// lists and counts the rest; a listed crate the walk misses exits 2 from `check`, `report`
+    /// and `sync`.
     #[test]
     fn tracked() -> Outcome {
         let home = home("tracked")?;
@@ -494,10 +495,10 @@ mod tests {
             .filter_map(toml::Value::as_str)
             .collect();
         crates.sort_by_cached_key(|name| Path::new(name).join("Cargo.toml"));
-        for name in crates.iter().chain(once(&"untracked-scratch/main")) {
+        for name in crates.iter().chain(once(&"other-owner/scratch/main")) {
             krate(
                 &home,
-                &format!(".grove/code/jgeschwendt/{name}/Cargo.toml"),
+                &format!(".grove/code/{name}/Cargo.toml"),
                 &format!("[package]\nname = \"x\"\n\n{CANON}"),
             )?;
         }
@@ -513,7 +514,7 @@ mod tests {
             ),
         )?;
         fs::remove_file(home.join(format!(
-            ".grove/code/jgeschwendt/{}/Cargo.toml",
+            ".grove/code/{}/Cargo.toml",
             crates.first().ok_or("empty")?
         )))?;
         for verb in ["check", "report", "sync"] {

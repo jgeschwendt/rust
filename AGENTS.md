@@ -50,7 +50,7 @@ No engine → everything above is complete; nested AGENTS.md files carry the det
 | `Cargo.toml`    | carries `lints.toml` verbatim (`tests/lints.rs` `dogfood` asserts it)                                  |
 | `src/main.rs`   | the whole binary: crate walk, `check`, `sync`, `report`, `inventory`                                   |
 | `tests/lints.rs` | end-to-end suite over temp groves with sh stubs for `mise`, `clippy-driver`, `rustc`; never the real grove |
-| `tracked.toml`  | `crates`, the opted-in crate paths relative to the grove root, alpha-sorted; compiled in like `lints.toml` |
+| `tracked.toml`  | `crates`, the opted-in crate paths relative to `~/.grove/code`, alpha-sorted; compiled in like `lints.toml` |
 
 ## Usage
 
@@ -71,7 +71,7 @@ Run from this repo: `mise x -C <this repo> -- cargo run --release -q -- <verb>`.
 - `lints report [<dir>…]` — `mise x -C <crate> -- cargo clippy --all-targets --no-deps --message-format=json -- <flags>`, the flags `lints.toml` as `-A/-W/-D/-F`, groups first, but a crate's reasoned opt-outs (`check`'s list) keep its own level (`deny` + `#![expect]` hits zero), extras last so they beat a group; prints warnings per lint per crate, deduplicated across targets, only the crate's own `manifest_path`, then each crate's outcome. `LINTS_TIMEOUT_SECS` (default 900) bounds each crate. Trailing args override the crate's `[lints]`; `#[allow]`s in source still win.
 - `lints inventory` — `lints.toml` against `clippy-driver -W help` plus an empty-crate `rustc` compile that names the unstable lints; prints lints the toolchain has that the table lacks and names the toolchain lacks. Exit 1 on either. Part of `mise run check`, so a toolchain bump surfaces every lint diff.
 
-With no dirs, `check`, `sync` and `report` walk every `~/.grove/code/jgeschwendt/*/main`, skipping `target/`, `node_modules/`, `.archive/`, `deps/`, `_build/`, and act only on the crates `tracked.toml` lists; crate paths print relative to that root. Tracking is opt-in: `check` ends with `untracked: <n>`, the walked crates left out, which never sets the exit code; a listed crate the walk does not find exits 2 before any work. Explicit dirs bypass the list, so a crate is checked or synced before it is opted in. The routine `~/.routines/lints-drift.md` runs `check` daily and exits 1 on drift.
+With no dirs, `check`, `sync` and `report` walk `~/.grove/code/*/*/main`, skipping `target/`, `node_modules/`, `.archive/`, `deps/`, `_build/`, and act only on the crates `tracked.toml` lists; crate paths print relative to `~/.grove/code`. Tracking is opt-in: `check` ends with `untracked: <n>`, the walked crates left out, which never sets the exit code; a listed crate the walk does not find exits 2 before any work. Explicit dirs bypass the list, so a crate is checked or synced before it is opted in. The routine `~/.routines/lints-drift.md` runs `check` daily and exits 1 on drift.
 
 `clippy::single_call_fn` stays on, and is met by shape, not by attribute: a step used once, always run and short is a `let name = { … };` block in place; a step that is lazy, a callback, a subcommand's entry or called by a test stays a function under `#[expect(clippy::single_call_fn, reason = "…")]`. Never a helper invented to save lines, nor to give a lint a second caller: integration tests are one binary (`autotests = false`, `tests/main.rs` with a `mod` per file), so shared helpers compile once. (since 2026-11-23 · canon form; one binary 2026-11-28 · lints form)
 
