@@ -317,15 +317,17 @@ fn main() -> ExitCode {
     let home = env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default()
-        .join(".grove/code/jgeschwendt");
+        .join(".grove/code");
     let grove = fs::canonicalize(&home).unwrap_or(home);
     let mut dirs: Vec<PathBuf> = args.map(PathBuf::from).collect();
     let walked = dirs.is_empty();
     if walked {
+        // every owner's every repo: `*/*/main`
         dirs = fs::read_dir(&grove)
             .into_iter()
             .flatten()
             .flatten()
+            .flat_map(|owner| fs::read_dir(owner.path()).into_iter().flatten().flatten())
             .map(|entry| entry.path().join("main"))
             .collect();
     }
