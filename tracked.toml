@@ -1,5 +1,6 @@
 crates = [
   "gigantic-code/agent-tap/main",
+  "gigantic-code/bifrost/main/shell",
   "jgeschwendt/bifrost/main/app/native/components",
   "jgeschwendt/bifrost/main/app/native/sentinel",
   "jgeschwendt/bifrost/main/shell",
