@@ -1,45 +1,13 @@
 # rust
 
-```stele
-kind: system
-purpose: rust — lints.toml, the canonical maximalist opt-out [lints] table every jgeschwendt crate pastes, and `lints`, the binary that holds the grove to it (check, sync, report, inventory).
-commands:
-  check: mise run check
-  cover: mise run cover
-  lint: cargo clippy --all-targets -- -D warnings && cargo fmt --check
-  test: cargo test
-invariants:
-  - claim: lints.toml is compiled into the binary, and Cargo.toml carries it verbatim
-    anchor: src/main.rs#CANON
-  - claim: clippy.toml is compiled into the binary; check and sync hold every crate's clippy.toml to its keys
-    anchor: src/main.rs#CLIPPY
-  - claim: the dirless walk skips .archive, .git, _build, deps, node_modules and target
-    anchor: src/main.rs#SKIP
-  - claim: tracked.toml is compiled in; a dirless walk acts only on the crates it lists
-    anchor: src/main.rs#TRACKED
-  - claim: tests/lints.rs dogfood asserts Cargo.toml carries lints.toml verbatim
-    anchor: tests/lints.rs#dogfood
-```
+`lints.toml`, the canonical maximalist opt-out `[lints]` table every jgeschwendt crate pastes, and `lints`, the binary that holds the grove to it (check, sync, report, inventory).
 
-<!-- @stele -->
+## Invariants
 
-## Hazards (0 active)
-
-
-## Map
-
-| node | kind | purpose | unfold |
-| ---- | ---- | ------- | ------ |
-
-## Indexes
-
-All invariants: `.stele/index/invariants.md` · all hazards: `.stele/index/hazards.md`
-
-## Engine
-
-`stele` CLI available → `stele root | unfold <id> | invariants --touching <path> | hazards | nodes --kind <k>`. MCP: `stele serve`.
-No engine → everything above is complete; nested AGENTS.md files carry the detail (nearest file wins).
-<!-- @end -->
+- `lints.toml` is compiled into the binary, and `Cargo.toml` carries it verbatim; `tests/lints.rs` `dogfood` asserts the two parse to equal `[lints]` tables, not comments or order.
+- `clippy.toml` is compiled into the binary; `check` and `sync` hold every crate's `clippy.toml` to its keys.
+- The crate walk, dirless or under a named dir, skips `.archive`, `.git`, `_build`, `deps`, `node_modules` and `target`.
+- `tracked.toml` is compiled in; a dirless walk acts only on the crates it lists.
 
 ## Map
 
@@ -47,7 +15,7 @@ No engine → everything above is complete; nested AGENTS.md files carry the det
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | `lints.toml`    | the canonical `[lints.rust]` + `[lints.clippy]` tables; every `allow` carries its reason above it      |
 | `clippy.toml`   | the canonical clippy config: test code exempt from unwrap, expect, indexing and panic lints; compiled in like `lints.toml`, and this crate's own |
-| `Cargo.toml`    | carries `lints.toml` verbatim (`tests/lints.rs` `dogfood` asserts it)                                  |
+| `Cargo.toml`    | carries `lints.toml` verbatim                                                                          |
 | `src/main.rs`   | the whole binary: crate walk, `check`, `sync`, `report`, `inventory`                                   |
 | `tests/lints.rs` | end-to-end suite over temp groves with sh stubs for `mise`, `clippy-driver`, `rustc`; never the real grove |
 | `tracked.toml`  | `crates`, the opted-in crate paths relative to `~/.grove/code`, alpha-sorted; compiled in like `lints.toml` |
