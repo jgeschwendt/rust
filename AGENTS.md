@@ -24,7 +24,7 @@
 
 `clippy.toml` sits beside a crate's `Cargo.toml` or its workspace root's (clippy reads the nearest); extra keys are the crate's own.
 
-A crate that needs unsafe FFI sets `unsafe_code = "deny"` with a `#` reason line above it, and gathers every unsafe block into `src/sys.rs` under one `#![expect(unsafe_code, reason = "…")]`; call sites stay safe (routines' `src/sys.rs` is the precedent).
+A crate that needs unsafe FFI sets `unsafe_code = "deny"` with a `#` reason line above it, and gathers every unsafe block into `src/sys.rs` under one `#![expect(unsafe_code, reason = "…")]`; call sites stay safe.
 
 Paste `lints.toml` into a crate's `Cargo.toml` as-is, or under `[workspace.lints.*]` with `[lints] workspace = true` in each member. Cargo inherits lints only from a crate's own workspace, so the table is copied, never referenced. A crate's own opt-outs are edits to its copy: an `allow`, or a weaker level, with a `#` reason on the line above.
 
